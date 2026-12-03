@@ -1,23 +1,285 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Richi </title>
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      const savedScheme = localStorage.getItem("color-scheme");
+      if (savedScheme === "light" || savedScheme === "dark") {
+        document.querySelector('meta[name="color-scheme"]').content = savedScheme;
+      }
+    } catch {}
+  </script>
+  <title>Richi — AI Assistant</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap"
+    rel="stylesheet"
+  >
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
-  <div class="chat-container">
-    <div class="chat-header">
-      <span>🤖 Richi</span>
-      <button id="resetBtn" title="Clear conversation">⟳</button>
-    </div>
-    <div id="messages" class="messages"></div>
-    <form id="chatForm" class="chat-form">
-      <input id="userInput" type="text" placeholder="Type a message…" autocomplete="off" required>
-      <button type="submit">Send</button>
-    </form>
+  <a href="#composerInput" class="skip-link visually-hidden">Skip to message input</a>
+
+  <div class="app-shell" id="appShell">
+    <aside id="sidebar" class="sidebar" aria-label="Conversations">
+      <div class="sidebar-scroller">
+        <div class="sidebar-sheet">
+          <div class="sidebar-top">
+            <a href="/" class="brand" aria-label="Richi home">
+              <span class="brand-mark" aria-hidden="true">
+                <svg viewBox="0 0 28 28" fill="none">
+                  <path
+                    d="M14 3.2c.6 5.2 2.9 7.8 8.2 8.4-5.3.6-7.6 3.2-8.2 8.4-.6-5.2-2.9-7.8-8.2-8.4 5.3-.6 7.6-3.2 8.2-8.4Z"
+                    fill="currentColor"
+                  />
+                  <circle cx="21.5" cy="21.5" r="2.2" fill="currentColor" opacity="0.65" />
+                </svg>
+              </span>
+              <span class="brand-name">Richi</span>
+            </a>
+
+            <button
+              type="button"
+              id="sidebarCloseBtn"
+              class="icon-btn sidebar-close-btn"
+              aria-label="Close sidebar"
+            >
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+              </svg>
+            </button>
+          </div>
+
+          <div class="sidebar-actions">
+            <button type="button" id="newChatBtn" class="new-chat-btn">
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M10 4.2v11.6M4.2 10h11.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+              </svg>
+              <span>New chat</span>
+              <kbd class="shortcut-hint" aria-hidden="true">Ctrl K</kbd>
+            </button>
+
+            <div class="search-field">
+              <label for="searchInput" class="visually-hidden">Search conversations</label>
+              <svg class="search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <circle cx="9" cy="9" r="5.5" stroke="currentColor" stroke-width="1.5"/>
+                <path d="M13.3 13.3L16.8 16.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+              </svg>
+              <input
+                id="searchInput"
+                type="search"
+                placeholder="Search chats…"
+                autocomplete="off"
+              >
+            </div>
+          </div>
+
+          <nav class="history-nav" aria-label="Recent conversations">
+            <div id="historyList" class="history-list"></div>
+          </nav>
+
+          <div class="sidebar-footer">
+            <div class="theme-switcher" role="group" aria-label="Color theme">
+              <button type="button" class="theme-option" data-theme-value="system" aria-pressed="true">
+                Auto
+              </button>
+              <button type="button" class="theme-option" data-theme-value="light" aria-pressed="false">
+                Light
+              </button>
+              <button type="button" class="theme-option" data-theme-value="dark" aria-pressed="false">
+                Dark
+              </button>
+            </div>
+
+            <div class="db-pill" id="dbStatusPill" title="Persistence backend">
+              <span class="db-dot" aria-hidden="true"></span>
+              <span id="dbStatusText">Connecting…</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <main id="mainContent" class="workspace">
+      <header class="topbar">
+        <div class="topbar-start">
+          <button
+            type="button"
+            id="sidebarToggleBtn"
+            class="icon-btn"
+            aria-label="Toggle sidebar"
+            aria-controls="sidebar"
+            aria-expanded="true"
+          >
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <rect x="3" y="4" width="14" height="12" rx="2.5" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M7.5 4v12" stroke="currentColor" stroke-width="1.5"/>
+            </svg>
+          </button>
+
+          <h1 id="chatTitle" class="topbar-title">New chat</h1>
+        </div>
+
+        <div class="topbar-end">
+          <label for="modelSelect" class="visually-hidden">AI model</label>
+          <select id="modelSelect" class="model-select">
+            <option value="llama-3.1-8b-instant">Richi Fast · Llama 3.1 8B</option>
+          </select>
+        </div>
+      </header>
+
+      <section id="messagesRegion" class="messages-region" aria-label="Conversation">
+        <div id="welcomeState" class="welcome-state">
+          <div class="welcome-emblem" aria-hidden="true">
+            <svg viewBox="0 0 40 40" fill="none">
+              <path
+                d="M20 4c.9 7.8 4.4 11.7 12.4 12.6-8 .9-11.5 4.8-12.4 12.6-.9-7.8-4.4-11.7-12.4-12.6 8-.9 11.5-4.8 12.4-12.6Z"
+                fill="currentColor"
+              />
+              <circle cx="30.5" cy="30.5" r="3" fill="currentColor" opacity="0.55" />
+            </svg>
+          </div>
+
+          <h2 id="welcomeGreeting" class="welcome-greeting">What can I help you with today?</h2>
+          <p class="welcome-subtitle">
+            Think through ideas, write clearly, or work through code together.
+          </p>
+
+          <div class="prompt-grid">
+            <button
+              type="button"
+              class="prompt-card"
+              data-prompt="Explain how NoSQL document databases like MongoDB differ from SQL, with a clear real-world example."
+            >
+              <span class="prompt-card-title">Compare NoSQL &amp; SQL</span>
+              <span class="prompt-card-desc">Clear mental model with real examples</span>
+            </button>
+
+            <button
+              type="button"
+              class="prompt-card"
+              data-prompt="Help me write a concise, warm follow-up email to a teammate after a project kickoff meeting."
+            >
+              <span class="prompt-card-title">Draft a thoughtful email</span>
+              <span class="prompt-card-desc">Warm, clear, and natural tone</span>
+            </button>
+
+            <button
+              type="button"
+              class="prompt-card"
+              data-prompt="Write a clean Python function that retries an HTTP request with exponential backoff and jitter."
+            >
+              <span class="prompt-card-title">Write resilient Python</span>
+              <span class="prompt-card-desc">Exponential backoff with clean code</span>
+            </button>
+
+            <button
+              type="button"
+              class="prompt-card"
+              data-prompt="Give me 5 practical weekend project ideas to sharpen my full-stack web skills."
+            >
+              <span class="prompt-card-title">Brainstorm ideas</span>
+              <span class="prompt-card-desc">Practical builds you can finish</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="messagesList" class="messages-list" role="log" aria-live="polite" aria-relevant="additions" hidden></div>
+      </section>
+
+      <footer class="composer-dock">
+        <form id="chatForm" class="composer-card">
+          <label for="composerInput" class="visually-hidden">Message Richi</label>
+          <div class="growable-textarea" id="growableWrap" data-replicated-value="">
+            <textarea
+              id="composerInput"
+              rows="1"
+              placeholder="Reply to Richi…"
+              autocomplete="off"
+              required
+            ></textarea>
+          </div>
+
+          <div class="composer-bar">
+            <span class="composer-hint">
+              <kbd>Enter</kbd> to send · <kbd>Shift</kbd>+<kbd>Enter</kbd> for new line
+            </span>
+
+            <div class="composer-controls">
+              <button
+                type="button"
+                id="stopBtn"
+                class="stop-btn"
+                aria-label="Stop generating"
+                hidden
+              >
+                <span class="stop-square" aria-hidden="true"></span>
+                <span>Stop</span>
+              </button>
+
+              <button
+                type="submit"
+                id="sendBtn"
+                class="send-btn"
+                aria-label="Send message"
+                disabled
+              >
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path
+                    d="M10 15.5V4.8m0 0L5.3 9.5M10 4.8l4.7 4.7"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </button>
+            </div>
+          </div>
+        </form>
+
+        <p class="composer-footnote">
+          Richi can make mistakes. Please double-check important details.
+        </p>
+      </footer>
+    </main>
   </div>
+
+  <!-- Native modal for renaming a conversation -->
+  <dialog id="renameDialog" class="modal-dialog" aria-labelledby="renameDialogTitle">
+    <form method="dialog" id="renameForm" class="modal-card">
+      <h2 id="renameDialogTitle" class="modal-title">Rename conversation</h2>
+      <div class="modal-field">
+        <label for="renameInput" class="modal-label">Title</label>
+        <input id="renameInput" type="text" maxlength="120" required autocomplete="off">
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" data-close-dialog="renameDialog">Cancel</button>
+        <button type="submit" class="btn-primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Native modal for confirming conversation deletion -->
+  <dialog id="deleteDialog" class="modal-dialog" aria-labelledby="deleteDialogTitle">
+    <form method="dialog" id="deleteForm" class="modal-card">
+      <h2 id="deleteDialogTitle" class="modal-title">Delete conversation?</h2>
+      <p class="modal-body" id="deleteDialogBody">
+        This will permanently remove this chat and its messages from the database.
+      </p>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" data-close-dialog="deleteDialog">Cancel</button>
+        <button type="submit" class="btn-danger">Delete</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="srAnnouncer" class="visually-hidden" aria-live="polite"></div>
+
   <script src="{{ url_for('static', filename='script.js') }}"></script>
 </body>
 </html>

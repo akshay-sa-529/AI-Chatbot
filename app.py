@@ -1,34 +1,186 @@
 """
-Free 24/7 AI Chatbot — Flask backend
---------------------------------------
-Uses Groq's free API (fast, free tier, no credit card required) to power
-an AI chatbot. Swap GROQ_API_KEY / MODEL for any OpenAI-compatible free
-provider if you like (see README.md for alternatives).
+Richi AI Chatbot — Flask + NoSQL (MongoDB) backend
+---------------------------------------------------
+Powers a Claude/Gemini-style conversational workspace backed by Groq's LLM API
+and a persistent NoSQL document store (MongoDB primary, TinyDB JSON fallback).
 """
 
+from __future__ import annotations
+
 import os
+import re
+import uuid
+from datetime import timedelta
+
 import requests
-from flask import Flask, request, jsonify, render_template, session
 from dotenv import load_dotenv
+from flask import Flask, jsonify, render_template, request, session
+
+from db import create_chat_store
 
 load_dotenv()
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "dev-secret-change-me")
+app.permanent_session_lifetime = timedelta(days=365)
 
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
-GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
-MODEL = os.environ.get("MODEL", "llama-3.1-8b-instant")  # free Groq model
+GROQ_URL = os.environ.get(
+    "GROQ_URL", "https://api.groq.com/openai/v1/chat/completions"
+)
+DEFAULT_MODEL = os.environ.get("MODEL", "llama-3.1-8b-instant")
 
 SYSTEM_PROMPT = (
-    "You are a Richi, a friendly ,helpful assistant embedded in a website chat widget. "
-    "Keep answers concise and clear."
+    "You are Richi, a thoughtful, articulate AI assistant. "
+    "Give clear, accurate, and well-structured answers using Markdown when helpful "
+    "(headings, concise lists, and fenced code blocks with language names). "
+    "Match the user's tone: concise for quick questions, thorough for deep topics."
 )
+
+BASE_MODELS = [
+    {
+        "id": "llama-3.1-8b-instant",
+        "label": "Richi Fast",
+        "detail": "Llama 3.1 8B · Snappy",
+    },
+    {
+        "id": "llama-3.3-70b-versatile",
+        "label": "Richi Pro",
+        "detail": "Llama 3.3 70B · Deep reasoning",
+    },
+]
+
+store = create_chat_store()
+
+
+def _available_models() -> list[dict[str, str]]:
+    models = list(BASE_MODELS)
+    if DEFAULT_MODEL and not any(m["id"] == DEFAULT_MODEL for m in models):
+        models.insert(
+            0,
+            {
+                "id": DEFAULT_MODEL,
+                "label": DEFAULT_MODEL,
+                "detail": "Configured default",
+            },
+        )
+    return models
+
+
+def _allowed_model_ids() -> set[str]:
+    return {m["id"] for m in _available_models()}
+
+
+def _resolve_model(requested: str | None) -> str:
+    candidate = (requested or "").strip()
+    if candidate and candidate in _allowed_model_ids():
+        return candidate
+    return DEFAULT_MODEL
+
+
+def _get_workspace_id() -> str:
+    """Return a stable workspace ID stored in a permanent signed session cookie."""
+    session.permanent = True
+    wid = session.get("workspace_id")
+    if not wid:
+        wid = uuid.uuid4().hex
+        session["workspace_id"] = wid
+    return wid
+
+
+def _make_title(text: str, max_len: int = 48) -> str:
+    cleaned = re.sub(r"\s+", " ", text).strip()
+    if not cleaned:
+        return "New chat"
+    if len(cleaned) <= max_len:
+        return cleaned
+    truncated = cleaned[:max_len].rsplit(" ", 1)[0].strip()
+    return (truncated or cleaned[:max_len]) + "…"
+
+
+def _call_groq(history: list[dict[str, str]], model: str) -> str:
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}] + [
+        {"role": m["role"], "content": m["content"]} for m in history
+    ]
+    resp = requests.post(
+        GROQ_URL,
+        headers={
+            "Authorization": f"Bearer {GROQ_API_KEY}",
+            "Content-Type": "application/json",
+        },
+        json={"model": model, "messages": messages, "temperature": 0.7},
+        timeout=45,
+    )
+    resp.raise_for_status()
+    return resp.json()["choices"][0]["message"]["content"]
 
 
 @app.route("/")
 def index():
+    _get_workspace_id()
     return render_template("index.html")
+
+
+@app.route("/api/meta", methods=["GET"])
+def get_meta():
+    _get_workspace_id()
+    return jsonify(
+        {
+            "models": _available_models(),
+            "default_model": DEFAULT_MODEL,
+            "db_backend": store.backend_name,
+        }
+    )
+
+
+@app.route("/api/conversations", methods=["GET"])
+def list_conversations():
+    wid = _get_workspace_id()
+    query = request.args.get("q", "")
+    conversations = store.list_conversations(wid, query=query)
+    return jsonify({"conversations": conversations, "db_backend": store.backend_name})
+
+
+@app.route("/api/conversations", methods=["POST"])
+def create_conversation():
+    wid = _get_workspace_id()
+    data = request.get_json(silent=True) or {}
+    title = (data.get("title") or "New chat").strip()
+    model = _resolve_model(data.get("model"))
+    conv = store.create_conversation(wid, title=title, model=model)
+    return jsonify({"conversation": conv}), 201
+
+
+@app.route("/api/conversations/<conv_id>", methods=["GET"])
+def get_conversation(conv_id: str):
+    wid = _get_workspace_id()
+    conv = store.get_conversation(conv_id, wid)
+    if not conv:
+        return jsonify({"error": "Conversation not found"}), 404
+    messages = store.get_messages(conv_id, wid)
+    return jsonify({"conversation": conv, "messages": messages})
+
+
+@app.route("/api/conversations/<conv_id>", methods=["PATCH"])
+def update_conversation(conv_id: str):
+    wid = _get_workspace_id()
+    data = request.get_json(silent=True) or {}
+    title = data.get("title")
+    model = data.get("model")
+    if model is not None:
+        model = _resolve_model(model)
+    conv = store.update_conversation(conv_id, wid, title=title, model=model)
+    if not conv:
+        return jsonify({"error": "Conversation not found"}), 404
+    return jsonify({"conversation": conv})
+
+
+@app.route("/api/conversations/<conv_id>", methods=["DELETE"])
+def delete_conversation(conv_id: str):
+    wid = _get_workspace_id()
+    if not store.delete_conversation(conv_id, wid):
+        return jsonify({"error": "Conversation not found"}), 404
+    return jsonify({"status": "deleted"})
 
 
 @app.route("/api/chat", methods=["POST"])
@@ -36,37 +188,85 @@ def chat():
     if not GROQ_API_KEY:
         return jsonify({"error": "Server missing GROQ_API_KEY. See README.md."}), 500
 
-    data = request.get_json(force=True)
-    user_message = (data or {}).get("message", "").strip()
+    wid = _get_workspace_id()
+    data = request.get_json(silent=True) or {}
+    user_message = (data.get("message") or "").strip()
     if not user_message:
         return jsonify({"error": "Empty message"}), 400
 
-    # Keep a short rolling history per browser session
-    history = session.get("history", [])
-    history.append({"role": "user", "content": user_message})
-    history = history[-10:]  # cap context to last 10 turns
+    conv_id = (data.get("conversation_id") or "").strip()
+    conv = store.get_conversation(conv_id, wid) if conv_id else None
+    model = _resolve_model(data.get("model") or (conv["model"] if conv else None))
 
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}] + history
+    if not conv:
+        conv = store.create_conversation(
+            wid, title=_make_title(user_message), model=model
+        )
+        conv_id = conv["id"]
+    elif conv.get("message_count", 0) == 0 and conv.get("title") == "New chat":
+        conv = (
+            store.update_conversation(
+                conv_id, wid, title=_make_title(user_message), model=model
+            )
+            or conv
+        )
+    elif model != conv.get("model"):
+        conv = store.update_conversation(conv_id, wid, model=model) or conv
+
+    user_doc = store.add_message(conv_id, wid, "user", user_message, model=model)
+    context_history = store.get_messages(conv_id, wid, limit=16)
 
     try:
-        resp = requests.post(
-            GROQ_URL,
-            headers={
-                "Authorization": f"Bearer {GROQ_API_KEY}",
-                "Content-Type": "application/json",
-            },
-            json={"model": MODEL, "messages": messages, "temperature": 0.7},
-            timeout=30,
-        )
-        resp.raise_for_status()
-        reply = resp.json()["choices"][0]["message"]["content"]
-    except Exception as e:
-        return jsonify({"error": f"Upstream error: {e}"}), 502
+        reply = _call_groq(context_history, model)
+    except Exception as exc:
+        return jsonify({"error": f"Upstream error: {exc}"}), 502
 
-    history.append({"role": "assistant", "content": reply})
-    session["history"] = history
+    assistant_doc = store.add_message(conv_id, wid, "assistant", reply, model=model)
+    updated_conv = store.get_conversation(conv_id, wid) or conv
 
-    return jsonify({"reply": reply})
+    return jsonify(
+        {
+            "reply": reply,
+            "conversation": updated_conv,
+            "user_message": user_doc,
+            "assistant_message": assistant_doc,
+        }
+    )
+
+
+@app.route("/api/conversations/<conv_id>/regenerate", methods=["POST"])
+def regenerate(conv_id: str):
+    if not GROQ_API_KEY:
+        return jsonify({"error": "Server missing GROQ_API_KEY. See README.md."}), 500
+
+    wid = _get_workspace_id()
+    conv = store.get_conversation(conv_id, wid)
+    if not conv:
+        return jsonify({"error": "Conversation not found"}), 404
+
+    data = request.get_json(silent=True) or {}
+    model = _resolve_model(data.get("model") or conv.get("model"))
+
+    store.pop_last_assistant_message(conv_id, wid)
+    context_history = store.get_messages(conv_id, wid, limit=16)
+    if not context_history or context_history[-1]["role"] != "user":
+        return jsonify({"error": "No user prompt available to regenerate"}), 400
+
+    try:
+        reply = _call_groq(context_history, model)
+    except Exception as exc:
+        return jsonify({"error": f"Upstream error: {exc}"}), 502
+
+    assistant_doc = store.add_message(conv_id, wid, "assistant", reply, model=model)
+    updated_conv = store.get_conversation(conv_id, wid) or conv
+
+    return jsonify(
+        {
+            "reply": reply,
+            "conversation": updated_conv,
+            "assistant_message": assistant_doc,
+        }
+    )
 
 
 @app.route("/api/reset", methods=["POST"])
@@ -79,7 +279,14 @@ def reset():
 # app awake 24/7 on free hosts that sleep after inactivity.
 @app.route("/health")
 def health():
-    return jsonify({"status": "alive"})
+    db_ok = store.ping()
+    return jsonify(
+        {
+            "status": "alive" if db_ok else "degraded",
+            "database": store.backend_name,
+            "db_ok": db_ok,
+        }
+    )
 
 
 if __name__ == "__main__":

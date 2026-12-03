@@ -5,16 +5,22 @@ powered by a **free** LLM API. No paid services required to build or run it.
 
 ## What's inside
 ```
-free-ai-chatbot/
-├── app.py              # Flask backend, talks to the AI API
+chatbot_project/
+├── app.py              # Flask backend, Groq API & conversation routes
+├── db.py               # NoSQL persistence (MongoDB primary, TinyDB fallback)
 ├── templates/index.html
 ├── static/style.css
 ├── static/script.js
 ├── requirements.txt
-├── Procfile             # for Render/Railway
+├── Procfile            # for Render/Railway
 ├── .env.example
 └── README.md
 ```
+
+## NoSQL Database Setup
+This app persists conversations and messages in **MongoDB** (`MONGO_URI` in `.env`, defaulting to `mongodb://127.0.0.1:27017/`, database `richi_chatbot`).
+- Collections: `conversations` and `messages` (indexed by workspace and timestamps).
+- If MongoDB is unreachable in a given environment, `db.py` automatically falls back to an embedded **TinyDB** JSON document store (`data/richi_nosql.json`).
 
 ## 1. Get a free AI API key
 This project defaults to **Groq** — free, no credit card, and very fast:
