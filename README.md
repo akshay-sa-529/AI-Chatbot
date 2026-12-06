@@ -60,7 +60,7 @@ committed to the repo — `.env` is git-ignored.
 Render's free tier sleeps after 15 minutes of no traffic, so an
 UptimeRobot monitor pinging `/health` every 5 minutes keeps it responsive.
 
-## Notes
+## Notes:
 
 Groq occasionally retires older models — if you get a 404 on the chat
 endpoint, check console.groq.com/docs/models for the current list and
