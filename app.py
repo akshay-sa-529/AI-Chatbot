@@ -46,6 +46,27 @@ IMAGE_REQUEST_RE = re.compile(
     re.I,
 )
 
+# Strip the request boilerplate so the image model gets the subject, not the command.
+# Generic words (image/picture/photo) are dropped; concrete mediums (logo, poster…) stay.
+_IMAGE_PREFIX_RE = re.compile(
+    r"^\s*(?:please\s+)?(?:(?:can|could|would)\s+you\s+)?(?:help\s+me\s+)?"
+    r"(?:generate|create|make|draw|paint|sketch|illustrate|render|design|show me|give me|i want|i need)\b"
+    r"(?:\s+(?:me|us))?"
+    r"(?:\s+(?:an|a|the|some))?"
+    r"(?:\s+(?:image|picture|photo))?"
+    r"(?:\s+(?:of|for|showing|with|about|that|where))?\s*",
+    re.I,
+)
+
+
+def _image_prompt(message: str) -> str:
+    prompt = _IMAGE_PREFIX_RE.sub("", message.strip())
+    prompt = re.sub(r"^(?:an|a|the|some)\s+", "", prompt, flags=re.I)
+    prompt = re.sub(r"\s+", " ", prompt).strip(" .,!?;:\"'")
+    if len(prompt) < 3:
+        return message.strip()[:1000]
+    return prompt[:1000]
+
 SYSTEM_PROMPT = (
     "You are Richi, a thoughtful, articulate AI assistant. "
     "Give clear, accurate, and well-structured answers using Markdown when helpful "
@@ -128,11 +149,22 @@ def _is_image_request(message: str) -> bool:
     return bool(IMAGE_REQUEST_RE.search(message))
 
 
+def _image_size(message: str) -> tuple[int, int]:
+    text = message.lower()
+    if re.search(r"\b(?:wide|landscape|horizontal|banner)\b", text):
+        return 768, 512
+    if re.search(r"\b(?:tall|portrait|vertical)\b", text):
+        return 512, 768
+    return 768, 768
+
+
 def _make_image_reply(message: str) -> str:
     seed = random.randint(0, 1_000_000)
+    prompt = _image_prompt(message)
+    width, height = _image_size(message)
     url = (
-        f"{IMAGE_API_URL}/{quote(message.strip()[:1000], safe='')}"
-        f"?width=768&height=768&safe=true&seed={seed}"
+        f"{IMAGE_API_URL}/{quote(prompt, safe='')}"
+        f"?width={width}&height={height}&safe=true&seed={seed}"
     )
     return f"Here's the image you asked for:\n\n![Generated image]({url})"
 
