@@ -252,6 +252,12 @@ function renderInlineMarkdown(escapedText) {
     return `@@INLINE_CODE_${idx}@@`;
   });
 
+  text = text.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_, alt, rawHref) => {
+    const unescapedHref = rawHref.replaceAll("&amp;", "&");
+    if (!isSafeUrl(unescapedHref)) return alt;
+    return `<img src="${escapeHtml(unescapedHref)}" alt="${alt}" loading="lazy" referrerpolicy="no-referrer">`;
+  });
+
   text = text.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, rawHref) => {
     const unescapedHref = rawHref.replaceAll("&amp;", "&");
     if (!isSafeUrl(unescapedHref)) return label;
@@ -391,9 +397,9 @@ function buildMarkdownFragment(markdown) {
           elements: [
             "p", "br", "strong", "em", "del", "code", "pre",
             "h1", "h2", "h3", "h4", "ul", "ol", "li", "blockquote",
-            "hr", "a", "div", "span", "button",
+            "hr", "a", "div", "span", "button", "img",
           ],
-          attributes: ["class", "href", "target", "rel", "type"],
+          attributes: ["class", "href", "target", "rel", "type", "src", "alt", "loading"],
         },
       });
     } catch {

@@ -913,6 +913,13 @@
     margin-block: 1.2em;
   }
 
+  .assistant-body img {
+    max-inline-size: min(100%, 512px);
+    block-size: auto;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-hairline);
+  }
+
   .assistant-body :not(pre) > code {
     font-family: var(--font-mono);
     font-size: 0.86em;

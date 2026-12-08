@@ -8,8 +8,10 @@ and a persistent NoSQL document store (MongoDB primary, TinyDB JSON fallback).
 from __future__ import annotations
 
 import os
+import random
 import re
 from datetime import timedelta
+from urllib.parse import quote
 
 import requests
 from dotenv import load_dotenv
@@ -29,7 +31,20 @@ GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
 GROQ_URL = os.environ.get(
     "GROQ_URL", "https://api.groq.com/openai/v1/chat/completions"
 )
-DEFAULT_MODEL = os.environ.get("MODEL", "llama-3.1-8b-instant")
+DEFAULT_MODEL = os.environ.get("MODEL", "openai/gpt-oss-20b")
+IMAGE_API_URL = os.environ.get(
+    "IMAGE_API_URL", "https://image.pollinations.ai/prompt"
+)
+
+# Generate an image only when the message explicitly asks for one.
+_IMAGE_NOUN = r"(?:image|picture|photo|illustration|drawing|artwork|logo|poster|wallpaper|avatar|icon)"
+IMAGE_REQUEST_RE = re.compile(
+    rf"\b(?:generate|create|make|render|design|show me|give me|i want|i need)\b"
+    rf"[^.?!\n]{{0,60}}?\b{_IMAGE_NOUN}\b"
+    rf"|^\s*(?:please\s+)?(?:can you\s+)?(?:draw|paint|sketch|illustrate)\b"
+    rf"(?!\s+(?:a\s+|the\s+)?(?:conclusion|comparison|parallel|distinction|contrast|attention|inspiration|line)\b)",
+    re.I,
+)
 
 SYSTEM_PROMPT = (
     "You are Richi, a thoughtful, articulate AI assistant. "
@@ -40,14 +55,14 @@ SYSTEM_PROMPT = (
 
 BASE_MODELS = [
     {
-        "id": "llama-3.1-8b-instant",
+        "id": "openai/gpt-oss-20b",
         "label": "Richi Fast",
-        "detail": "Llama 3.1 8B · Snappy",
+        "detail": "GPT-OSS 20B · Snappy",
     },
     {
-        "id": "llama-3.3-70b-versatile",
+        "id": "openai/gpt-oss-120b",
         "label": "Richi Pro",
-        "detail": "Llama 3.3 70B · Deep reasoning",
+        "detail": "GPT-OSS 120B · Deep reasoning",
     },
 ]
 
@@ -107,6 +122,19 @@ def _make_title(text: str, max_len: int = 48) -> str:
         return cleaned
     truncated = cleaned[:max_len].rsplit(" ", 1)[0].strip()
     return (truncated or cleaned[:max_len]) + "…"
+
+
+def _is_image_request(message: str) -> bool:
+    return bool(IMAGE_REQUEST_RE.search(message))
+
+
+def _make_image_reply(message: str) -> str:
+    seed = random.randint(0, 1_000_000)
+    url = (
+        f"{IMAGE_API_URL}/{quote(message.strip()[:1000], safe='')}"
+        f"?width=768&height=768&safe=true&seed={seed}"
+    )
+    return f"Here's the image you asked for:\n\n![Generated image]({url})"
 
 
 def _call_groq(history: list[dict[str, str]], model: str) -> str:
@@ -280,10 +308,13 @@ def chat():
     user_doc = store.add_message(conv_id, wid, "user", user_message, model=model)
     context_history = store.get_messages(conv_id, wid, limit=16)
 
-    try:
-        reply = _call_groq(context_history, model)
-    except Exception as exc:
-        return jsonify({"error": f"Upstream error: {exc}"}), 502
+    if _is_image_request(user_message):
+        reply = _make_image_reply(user_message)
+    else:
+        try:
+            reply = _call_groq(context_history, model)
+        except Exception as exc:
+            return jsonify({"error": f"Upstream error: {exc}"}), 502
 
     assistant_doc = store.add_message(conv_id, wid, "assistant", reply, model=model)
     updated_conv = store.get_conversation(conv_id, wid) or conv

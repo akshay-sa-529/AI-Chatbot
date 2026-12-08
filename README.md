@@ -27,7 +27,8 @@ chatbot_project/
 - Collapsible sidebar with date-grouped conversation history, live search, rename, and delete
 - Welcome screen surfaces the 4 most recent chats as one-click shortcuts, instead of generic prompt cards
 - Markdown rendering with syntax-styled code blocks, copy buttons, and response regeneration
-- Talks to Groq LLMs (`llama-3.1-8b-instant`, `llama-3.3-70b-versatile`)
+- Generates images only when the user explicitly asks (e.g. "draw a cat"), powered by Pollinations
+- Talks to Groq LLMs (`openai/gpt-oss-20b`, `openai/gpt-oss-120b`)
 - Persists conversations and messages in **MongoDB** (with automatic **TinyDB** JSON fallback if MongoDB is unavailable)
 
 ## Tech stack
