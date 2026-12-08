@@ -154,43 +154,7 @@
             Think through ideas, write clearly, or work through code together.
           </p>
 
-          <div class="prompt-grid">
-            <button
-              type="button"
-              class="prompt-card"
-              data-prompt="Explain how NoSQL document databases like MongoDB differ from SQL, with a clear real-world example."
-            >
-              <span class="prompt-card-title">Compare NoSQL &amp; SQL</span>
-              <span class="prompt-card-desc">Clear mental model with real examples</span>
-            </button>
-
-            <button
-              type="button"
-              class="prompt-card"
-              data-prompt="Help me write a concise, warm follow-up email to a teammate after a project kickoff meeting."
-            >
-              <span class="prompt-card-title">Draft a thoughtful email</span>
-              <span class="prompt-card-desc">Warm, clear, and natural tone</span>
-            </button>
-
-            <button
-              type="button"
-              class="prompt-card"
-              data-prompt="Write a clean Python function that retries an HTTP request with exponential backoff and jitter."
-            >
-              <span class="prompt-card-title">Write resilient Python</span>
-              <span class="prompt-card-desc">Exponential backoff with clean code</span>
-            </button>
-
-            <button
-              type="button"
-              class="prompt-card"
-              data-prompt="Give me 5 practical weekend project ideas to sharpen my full-stack web skills."
-            >
-              <span class="prompt-card-title">Brainstorm ideas</span>
-              <span class="prompt-card-desc">Practical builds you can finish</span>
-            </button>
-          </div>
+          <div id="recentChats" class="prompt-grid" aria-label="Continue a recent chat" hidden></div>
         </div>
 
         <div id="messagesList" class="messages-list" role="log" aria-live="polite" aria-relevant="additions" hidden></div>

@@ -25,6 +25,7 @@ chatbot_project/
 - Each account gets its own private workspace and conversation history
 - Claude/Gemini-style editorial workspace with warm light & dark modes
 - Collapsible sidebar with date-grouped conversation history, live search, rename, and delete
+- Welcome screen surfaces the 4 most recent chats as one-click shortcuts, instead of generic prompt cards
 - Markdown rendering with syntax-styled code blocks, copy buttons, and response regeneration
 - Talks to Groq LLMs (`llama-3.1-8b-instant`, `llama-3.3-70b-versatile`)
 - Persists conversations and messages in **MongoDB** (with automatic **TinyDB** JSON fallback if MongoDB is unavailable)

@@ -19,6 +19,7 @@ const modelSelect = document.getElementById("modelSelect");
 const messagesRegion = document.getElementById("messagesRegion");
 const welcomeState = document.getElementById("welcomeState");
 const welcomeGreeting = document.getElementById("welcomeGreeting");
+const recentChats = document.getElementById("recentChats");
 const messagesList = document.getElementById("messagesList");
 
 const chatForm = document.getElementById("chatForm");
@@ -560,7 +561,35 @@ function bucketLabel(isoString) {
   return "Older";
 }
 
+function renderRecentChats() {
+  recentChats.replaceChildren();
+  const recent = state.conversations.slice(0, 4);
+  recentChats.hidden = recent.length === 0;
+
+  for (const conv of recent) {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "prompt-card";
+
+    const title = document.createElement("span");
+    title.className = "prompt-card-title";
+    title.textContent = conv.title || "New chat";
+
+    const desc = document.createElement("span");
+    desc.className = "prompt-card-desc";
+    desc.textContent = `${bucketLabel(conv.updated_at)} · Continue chat`;
+
+    card.append(title, desc);
+    card.addEventListener("click", () => {
+      loadConversation(conv.id);
+      closeMobileDrawer();
+    });
+    recentChats.appendChild(card);
+  }
+}
+
 function renderConversations() {
+  renderRecentChats();
   historyList.replaceChildren();
 
   if (!state.conversations.length) {
@@ -929,13 +958,6 @@ function initComposer() {
     if (state.abortController) {
       state.abortController.abort();
     }
-  });
-
-  document.querySelectorAll(".prompt-card").forEach((card) => {
-    card.addEventListener("click", () => {
-      const prompt = card.dataset.prompt || "";
-      if (prompt) sendPrompt(prompt);
-    });
   });
 
   newChatBtn.addEventListener("click", () => startNewChat());
