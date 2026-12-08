@@ -20,7 +20,7 @@ from typing import Any
 from bson import ObjectId
 from bson.errors import InvalidId
 from pymongo import ASCENDING, DESCENDING, MongoClient
-from pymongo.errors import PyMongoError
+from pymongo.errors import DuplicateKeyError, PyMongoError
 from tinydb import Query, TinyDB
 
 logger = logging.getLogger(__name__)
@@ -49,6 +49,15 @@ def _serialize_conversation(doc: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _serialize_user(doc: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": str(doc["_id"]),
+        "email": doc.get("email", ""),
+        "password_hash": doc.get("password_hash", ""),
+        "created_at": _to_iso(doc.get("created_at")),
+    }
+
+
 def _serialize_message(doc: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": str(doc["_id"]),
@@ -71,6 +80,7 @@ class MongoChatStore:
         self.db = self.client[db_name]
         self.conversations = self.db["conversations"]
         self.messages = self.db["messages"]
+        self.users = self.db["users"]
         self._ensure_indexes()
 
     def _ensure_indexes(self) -> None:
@@ -80,6 +90,7 @@ class MongoChatStore:
         self.messages.create_index(
             [("conversation_id", ASCENDING), ("created_at", ASCENDING)]
         )
+        self.users.create_index("email", unique=True)
 
     @staticmethod
     def _oid(value: str) -> ObjectId | None:
@@ -94,6 +105,19 @@ class MongoChatStore:
             return True
         except PyMongoError:
             return False
+
+    def get_user_by_email(self, email: str) -> dict[str, Any] | None:
+        doc = self.users.find_one({"email": email})
+        return _serialize_user(doc) if doc else None
+
+    def create_user(self, email: str, password_hash: str) -> dict[str, Any] | None:
+        doc = {"email": email, "password_hash": password_hash, "created_at": _utc_now()}
+        try:
+            res = self.users.insert_one(doc)
+        except DuplicateKeyError:
+            return None
+        doc["_id"] = res.inserted_id
+        return _serialize_user(doc)
 
     def list_conversations(self, workspace_id: str, query: str = "") -> list[dict[str, Any]]:
         filt: dict[str, Any] = {"workspace_id": workspace_id}
@@ -237,9 +261,28 @@ class TinyDBChatStore:
         self.db = TinyDB(path)
         self.conversations = self.db.table("conversations")
         self.messages = self.db.table("messages")
+        self.users = self.db.table("users")
 
     def ping(self) -> bool:
         return True
+
+    def get_user_by_email(self, email: str) -> dict[str, Any] | None:
+        with self._lock:
+            doc = self.users.get(Query().email == email)
+        return _serialize_user(doc) if doc else None
+
+    def create_user(self, email: str, password_hash: str) -> dict[str, Any] | None:
+        with self._lock:
+            if self.users.contains(Query().email == email):
+                return None
+            doc = {
+                "_id": uuid.uuid4().hex,
+                "email": email,
+                "password_hash": password_hash,
+                "created_at": _utc_now().isoformat(),
+            }
+            self.users.insert(doc)
+        return _serialize_user(doc)
 
     def list_conversations(self, workspace_id: str, query: str = "") -> list[dict[str, Any]]:
         q_lower = query.strip().lower()

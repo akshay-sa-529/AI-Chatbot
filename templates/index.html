@@ -83,6 +83,11 @@
           </nav>
 
           <div class="sidebar-footer">
+            <div class="account-row">
+              <span class="account-email" title="{{ user_email }}">{{ user_email }}</span>
+              <button type="button" id="logoutBtn" class="logout-btn">Log out</button>
+            </div>
+
             <div class="theme-switcher" role="group" aria-label="Color theme">
               <button type="button" class="theme-option" data-theme-value="system" aria-pressed="true">
                 Auto

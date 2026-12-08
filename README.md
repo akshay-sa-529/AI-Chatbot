@@ -10,6 +10,7 @@ chatbot_project/
 ├── app.py              # Flask backend, Groq API & conversation routes
 ├── db.py               # NoSQL persistence (MongoDB primary, TinyDB fallback)
 ├── templates/index.html
+├── templates/auth.html # login / register page
 ├── static/style.css
 ├── static/script.js
 ├── requirements.txt
@@ -20,6 +21,8 @@ chatbot_project/
 
 ## What it does
 
+- Email + password accounts: first-time users register, returning users sign in, with logout
+- Each account gets its own private workspace and conversation history
 - Claude/Gemini-style editorial workspace with warm light & dark modes
 - Collapsible sidebar with date-grouped conversation history, live search, rename, and delete
 - Markdown rendering with syntax-styled code blocks, copy buttons, and response regeneration

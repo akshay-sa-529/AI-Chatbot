@@ -12,6 +12,7 @@ const newChatBtn = document.getElementById("newChatBtn");
 const searchInput = document.getElementById("searchInput");
 const historyList = document.getElementById("historyList");
 const dbStatusText = document.getElementById("dbStatusText");
+const logoutBtn = document.getElementById("logoutBtn");
 
 const chatTitleEl = document.getElementById("chatTitle");
 const modelSelect = document.getElementById("modelSelect");
@@ -674,6 +675,10 @@ async function fetchMeta() {
 async function fetchConversations(query = "") {
   const qs = query ? `?q=${encodeURIComponent(query)}` : "";
   const res = await fetch(`/api/conversations${qs}`);
+  if (res.status === 401) {
+    window.location.replace("/login");
+    return;
+  }
   if (!res.ok) return;
   const data = await res.json();
   state.conversations = data.conversations || [];
@@ -934,6 +939,16 @@ function initComposer() {
   });
 
   newChatBtn.addEventListener("click", () => startNewChat());
+
+  logoutBtn.addEventListener("click", async () => {
+    logoutBtn.disabled = true;
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } finally {
+      sessionStorage.removeItem("richi:activeConvId");
+      window.location.replace("/login");
+    }
+  });
 
   searchInput.addEventListener("input", () => {
     clearTimeout(state.searchTimer);

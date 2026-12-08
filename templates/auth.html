@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      const savedScheme = localStorage.getItem("color-scheme");
+      if (savedScheme === "light" || savedScheme === "dark") {
+        document.querySelector('meta[name="color-scheme"]').content = savedScheme;
+      }
+    } catch {}
+  </script>
+  <title>Sign in — Richi</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500&display=swap"
+    rel="stylesheet"
+  >
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="auth-page">
+  <main class="auth-card">
+    <div class="auth-brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 28 28" fill="none">
+          <path
+            d="M14 3.2c.6 5.2 2.9 7.8 8.2 8.4-5.3.6-7.6 3.2-8.2 8.4-.6-5.2-2.9-7.8-8.2-8.4 5.3-.6 7.6-3.2 8.2-8.4Z"
+            fill="currentColor"
+          />
+          <circle cx="21.5" cy="21.5" r="2.2" fill="currentColor" opacity="0.65" />
+        </svg>
+      </span>
+      <span class="brand-name">Richi</span>
+    </div>
+
+    <div>
+      <h1 id="authTitle" class="auth-title">Welcome back</h1>
+      <p id="authSubtitle" class="auth-subtitle">Sign in with your email to continue.</p>
+    </div>
+
+    <form id="authForm" class="auth-form" novalidate>
+      <div class="modal-field">
+        <label for="emailInput" class="modal-label">Email</label>
+        <input
+          id="emailInput"
+          type="email"
+          name="email"
+          autocomplete="email"
+          placeholder="you@example.com"
+          maxlength="254"
+          required
+        >
+      </div>
+
+      <div class="modal-field">
+        <label for="passwordInput" class="modal-label">Password</label>
+        <input
+          id="passwordInput"
+          type="password"
+          name="password"
+          autocomplete="current-password"
+          placeholder="At least 8 characters"
+          minlength="8"
+          required
+        >
+      </div>
+
+      <p id="authError" class="auth-error" role="alert" hidden></p>
+
+      <button type="submit" id="authSubmit" class="btn-primary auth-submit">Sign in</button>
+    </form>
+
+    <button type="button" id="authSwitch" class="auth-switch">
+      New here? Create an account
+    </button>
+  </main>
+
+  <script>
+    "use strict";
+
+    const authForm = document.getElementById("authForm");
+    const authTitle = document.getElementById("authTitle");
+    const authSubtitle = document.getElementById("authSubtitle");
+    const authSubmit = document.getElementById("authSubmit");
+    const authSwitch = document.getElementById("authSwitch");
+    const authError = document.getElementById("authError");
+    const emailInput = document.getElementById("emailInput");
+    const passwordInput = document.getElementById("passwordInput");
+
+    let mode = "login";
+
+    function setMode(next) {
+      mode = next;
+      const isRegister = mode === "register";
+      authTitle.textContent = isRegister ? "Create your account" : "Welcome back";
+      authSubtitle.textContent = isRegister
+        ? "First time here? Register with your email."
+        : "Sign in with your email to continue.";
+      authSubmit.textContent = isRegister ? "Create account" : "Sign in";
+      authSwitch.textContent = isRegister
+        ? "Already have an account? Sign in"
+        : "New here? Create an account";
+      passwordInput.autocomplete = isRegister ? "new-password" : "current-password";
+      authError.hidden = true;
+    }
+
+    authSwitch.addEventListener("click", () => {
+      setMode(mode === "login" ? "register" : "login");
+      emailInput.focus();
+    });
+
+    authForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const email = emailInput.value.trim();
+      const password = passwordInput.value;
+      if (!email || !password) {
+        authError.textContent = "Enter your email and password.";
+        authError.hidden = false;
+        return;
+      }
+
+      authSubmit.disabled = true;
+      authError.hidden = true;
+      try {
+        const res = await fetch(`/api/auth/${mode}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const message = data.error || "Something went wrong. Please try again.";
+          if (res.status === 409) setMode("login");
+          authError.textContent = message;
+          authError.hidden = false;
+          return;
+        }
+        window.location.replace("/");
+      } catch {
+        authError.textContent = "Network error. Please try again.";
+        authError.hidden = false;
+      } finally {
+        authSubmit.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

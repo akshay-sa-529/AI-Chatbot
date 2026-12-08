@@ -9,12 +9,12 @@ from __future__ import annotations
 
 import os
 import re
-import uuid
 from datetime import timedelta
 
 import requests
 from dotenv import load_dotenv
-from flask import Flask, jsonify, render_template, request, session
+from flask import Flask, jsonify, redirect, render_template, request, session, url_for
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from db import create_chat_store
 
@@ -23,6 +23,7 @@ load_dotenv()
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "dev-secret-change-me")
 app.permanent_session_lifetime = timedelta(days=365)
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
 GROQ_URL = os.environ.get(
@@ -78,14 +79,24 @@ def _resolve_model(requested: str | None) -> str:
     return DEFAULT_MODEL
 
 
-def _get_workspace_id() -> str:
-    """Return a stable workspace ID stored in a permanent signed session cookie."""
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _normalize_email(value: str | None) -> str:
+    email = (value or "").strip().lower()
+    return email if len(email) <= 254 and EMAIL_RE.match(email) else ""
+
+
+def _login_user(user: dict[str, str]) -> None:
     session.permanent = True
-    wid = session.get("workspace_id")
-    if not wid:
-        wid = uuid.uuid4().hex
-        session["workspace_id"] = wid
-    return wid
+    session["user_id"] = user["id"]
+    session["user_email"] = user["email"]
+    session["workspace_id"] = user["id"]
+
+
+def _get_workspace_id() -> str:
+    """Workspace is the logged-in user's account ID."""
+    return session["user_id"]
 
 
 def _make_title(text: str, max_len: int = 48) -> str:
@@ -115,10 +126,63 @@ def _call_groq(history: list[dict[str, str]], model: str) -> str:
     return resp.json()["choices"][0]["message"]["content"]
 
 
+@app.before_request
+def require_login():
+    public_endpoints = {"login_page", "register", "login", "logout", "health", "static"}
+    if request.endpoint in public_endpoints or not request.endpoint:
+        return None
+    if session.get("user_id"):
+        return None
+    if request.path.startswith("/api/"):
+        return jsonify({"error": "Please log in."}), 401
+    return redirect(url_for("login_page"))
+
+
+@app.route("/login")
+def login_page():
+    if session.get("user_id"):
+        return redirect(url_for("index"))
+    return render_template("auth.html")
+
+
+@app.route("/api/auth/register", methods=["POST"])
+def register():
+    data = request.get_json(silent=True) or {}
+    email = _normalize_email(data.get("email"))
+    password = data.get("password") or ""
+    if not email:
+        return jsonify({"error": "Enter a valid email address."}), 400
+    if len(password) < 8:
+        return jsonify({"error": "Password must be at least 8 characters."}), 400
+
+    user = store.create_user(email, generate_password_hash(password))
+    if not user:
+        return jsonify({"error": "An account with this email already exists."}), 409
+    _login_user(user)
+    return jsonify({"email": user["email"]}), 201
+
+
+@app.route("/api/auth/login", methods=["POST"])
+def login():
+    data = request.get_json(silent=True) or {}
+    email = _normalize_email(data.get("email"))
+    password = data.get("password") or ""
+    user = store.get_user_by_email(email) if email else None
+    if not user or not check_password_hash(user["password_hash"], password):
+        return jsonify({"error": "Incorrect email or password."}), 401
+    _login_user(user)
+    return jsonify({"email": user["email"]})
+
+
+@app.route("/api/auth/logout", methods=["POST"])
+def logout():
+    session.clear()
+    return jsonify({"status": "ok"})
+
+
 @app.route("/")
 def index():
-    _get_workspace_id()
-    return render_template("index.html")
+    return render_template("index.html", user_email=session.get("user_email", ""))
 
 
 @app.route("/api/meta", methods=["GET"])
