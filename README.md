@@ -2,7 +2,7 @@
 
 An AI chatbot built with Flask, Groq's API, and a NoSQL database (MongoDB with automatic TinyDB fallback), featuring a Claude/Gemini-inspired conversational interface.
 
-## What's inside
+## What's inside.
 ```
 chatbot_project/
 ├── app.py              # Flask backend, Groq API & conversation routes
